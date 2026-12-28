@@ -16,22 +16,27 @@
            font:700 1.5rem system-ui,sans-serif; cursor:pointer; }
   button:disabled { opacity:.5; }
   p { margin:0; font-size:1.1rem; }
-  details { width:100%; max-width:22rem; }
-  textarea { width:100%; box-sizing:border-box; font:1rem system-ui,sans-serif; margin:.8rem 0; }
-  details button { width:auto; height:auto; border-radius:.5rem; font-size:1rem; padding:.7rem 1rem; }
+  select { font:1rem system-ui,sans-serif; padding:.5rem; margin-left:.5rem; }
   a { color:inherit; display:inline-block; padding:.8rem; }
 </style>
 </head>
 <body>
   <h1>YouTube au hasard</h1>
+  <label>Dictionnaire
+    <select id="choixDico">
+      <option value="dico">Général</option>
+      <option value="geographie">Géographie</option>
+      <option value="philosophie">Philosophie</option>
+    </select>
+  </label>
   <button id="tirer" disabled>Tirer 3 mots</button>
   <p id="mots" aria-live="polite">Chargement des mots…</p>
   <a id="lien" target="_blank" rel="noopener" hidden>Voir sur YouTube</a>
-  <details>
-    <summary>Mon dictionnaire</summary>
-    <textarea id="perso" rows="10" aria-label="Mes mots, un par ligne" placeholder="Un mot par ligne"></textarea>
-    <button id="garder">Enregistrer mes mots</button>
-  </details>
+  <nav aria-label="Dictionnaires">
+    <a href="#dico">Général</a>
+    <a href="#geographie">Géographie</a>
+    <a href="#philosophie">Philosophie</a>
+  </nav>
 
 <script>
 const bouton = document.getElementById("tirer");
@@ -39,39 +44,34 @@ const texte = document.getElementById("mots");
 const lien = document.getElementById("lien");
 let mots = [];
 
-const perso = document.getElementById("perso");
-const garder = document.getElementById("garder");
-const CLE = "mon-dico";
+const menu = document.getElementById("choixDico");
 
-// Une ligne = un mot ou une expression
-const lire = contenu => contenu.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-
-function utiliser(liste) {
-  mots = liste;
-  perso.value = liste.join("\n");
-  bouton.disabled = liste.length < 3;
-  texte.textContent = liste.length < 3 ? "Ajoutez au moins 3 mots dans Mon dictionnaire." : liste.length + " mots prêts";
-}
-
-let sauvegarde = null;
-try { sauvegarde = localStorage.getItem(CLE); } catch (e) {}
-
-if (sauvegarde) {
-  utiliser(lire(sauvegarde));
-} else {
-  // Au départ : première colonne de dico.csv
-  fetch("dico.csv")
+function charger() {
+  const nom = menu.value;
+  bouton.disabled = true;
+  lien.hidden = true;
+  texte.textContent = "Chargement des mots…";
+  // Première colonne du fichier choisi, une ligne = un mot ou une expression
+  fetch(nom + ".csv")
     .then(r => r.ok ? r.text() : "")
     .catch(() => "")
-    .then(c => utiliser(lire(c).map(l => l.split(",")[0].replace(/"/g, "").trim()).filter(Boolean)));
+    .then(c => {
+      if (menu.value !== nom) return; // l'utilisateur a changé entre-temps
+      mots = c.split(/\r?\n/).map(l => l.split(",")[0].replace(/"/g, "").trim()).filter(Boolean);
+      bouton.disabled = mots.length < 3;
+      texte.textContent = mots.length < 3 ? "Fichier " + nom + ".csv introuvable ou trop court." : mots.length + " mots prêts";
+    });
 }
 
-garder.addEventListener("click", () => {
-  utiliser(lire(perso.value));
-  lien.hidden = true;
-  try { localStorage.setItem(CLE, mots.join("\n")); }
-  catch (e) { texte.textContent = "Ce navigateur n'a pas pu enregistrer vos mots."; }
-});
+// L'adresse (#geographie, #philosophie) choisit le dictionnaire
+function suivreAdresse() {
+  const nom = location.hash.slice(1);
+  if ([...menu.options].some(o => o.value === nom)) menu.value = nom;
+  charger();
+}
+menu.addEventListener("change", () => { location.hash = menu.value; });
+window.addEventListener("hashchange", suivreAdresse);
+suivreAdresse();
 
 bouton.addEventListener("click", () => {
   const reste = [...mots];
